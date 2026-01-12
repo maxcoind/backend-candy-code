@@ -9,6 +9,7 @@ from typing import Any, Dict
 
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
+        """Format log record as JSON string."""
         payload: Dict[str, Any] = {
             "ts": datetime.fromtimestamp(record.created, timezone.utc)
             .isoformat()
@@ -51,6 +52,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def setup_logging(level: str = "INFO") -> None:
+    """Configure root logger with JSON formatter."""
     numeric_level = getattr(logging, level.upper(), logging.INFO)
     root = logging.getLogger()
     root.setLevel(numeric_level)
@@ -66,4 +68,5 @@ def setup_logging(level: str = "INFO") -> None:
 
 
 def get_logger(name: str | None = None) -> logging.Logger:
+    """Get a logger instance with the specified name."""
     return logging.getLogger(name or "app")
