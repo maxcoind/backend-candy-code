@@ -4,9 +4,12 @@ import uvicorn
 from fastapi import FastAPI
 from sqlalchemy import text
 
+from .api import router as payments_router
+from .api.auth import router as auth_router
 from .config import settings
 from .database import create_db_and_tables, datbase_engine
 from .logger import get_logger, setup_logging
+
 
 setup_logging(settings.LOG_LEVEL)
 logger = get_logger("main")
@@ -25,6 +28,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+
+app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
+app.include_router(payments_router, prefix="/api/v1/payments", tags=["payments"])
 
 
 @app.get("/health")

@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
+from .models import Payment  # noqa: F401 - Import to register model with SQLModel
 from .config import settings
 
 log = getLogger("database")
