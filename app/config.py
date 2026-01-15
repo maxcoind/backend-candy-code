@@ -31,7 +31,9 @@ class Settings(BaseSettings):
     db: DbSettings = Field(default_factory=DbSettings)
 
     # Настройка для чтения из .env файла
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_nested_delimiter="__"
+    )
 
 
 # Создаем экземпляр настроек для использования в проекте

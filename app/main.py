@@ -2,14 +2,14 @@ from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from .api import router as payments_router
 from .api.auth import router as auth_router
 from .config import settings
-from .database import create_db_and_tables, datbase_engine
+from .database import create_db_and_tables, get_engine
 from .logger import get_logger, setup_logging
-
 
 setup_logging(settings.LOG_LEVEL)
 logger = get_logger("main")
@@ -19,11 +19,11 @@ logger = get_logger("main")
 async def lifespan(app: FastAPI):
     """Manage application lifespan - startup and shutdown events."""
     logger.info("Initializing database models...")
-    await create_db_and_tables(datbase_engine)
+    await create_db_and_tables(get_engine())
     logger.info("Database models initialized successfully")
     yield
     logger.info("Shutting down...")
-    await datbase_engine.dispose()
+    await get_engine().dispose()
     logger.info("Database engine disposed")
 
 
@@ -32,12 +32,25 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(payments_router, prefix="/api/v1/payments", tags=["payments"])
 
+origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,  # Allows specific origins
+    allow_credentials=True,  # Allows cookies to be included in requests
+    allow_methods=["*"],  # Allows all methods (GET, POST, PUT, etc.)
+    allow_headers=["*"],  # Allows all headers
+)
+
 
 @app.get("/health")
 async def health_check():
     """Health check endpoint to verify application and database status."""
     try:
-        async with datbase_engine.connect() as conn:
+        async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
         return {"status": "ok", "database": "connected"}
     except Exception as e:

@@ -1,13 +1,12 @@
-from logging import getLogger
-
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
 
-from .models import Payment  # noqa: F401 - Import to register model with SQLModel
 from .config import settings
+from .logger import get_logger
+from .models import Payment  # noqa: F401 - Import to register model with SQLModel
 
-log = getLogger("database")
+log = get_logger("database")
 
 
 def getEngine(database_url: str) -> AsyncEngine:
@@ -22,16 +21,42 @@ async def create_db_and_tables(async_engine: AsyncEngine):
         await conn.run_sync(SQLModel.metadata.create_all)
 
 
-datbase_engine = getEngine(settings.db.url)
+def get_engine_singleton():
+    engine = None
 
-async_session = async_sessionmaker(
-    bind=datbase_engine, expire_on_commit=False, class_=AsyncSession
-)
+    def inner():
+        nonlocal engine
+        if engine is None:
+            log.info(f"Connecting to database: ${settings.db.url}")
+            engine = getEngine(settings.db.url)
+        return engine
+
+    return inner
+
+
+get_engine = get_engine_singleton()
+
+
+def get_async_session_singleton():
+    session_factory = None
+
+    def inner():
+        nonlocal session_factory
+        if session_factory is None:
+            session_factory = async_sessionmaker(
+                bind=get_engine(), expire_on_commit=False, class_=AsyncSession
+            )
+        return session_factory
+
+    return inner
+
+
+get_async_session = get_async_session_singleton()
 
 
 async def getDbSession():
     """Dependency to provide a session per request."""
-    async with async_session() as session:
+    async with get_async_session()() as session:
         try:
             yield session
         finally:

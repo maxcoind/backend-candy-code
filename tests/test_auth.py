@@ -1,8 +1,6 @@
 import pytest
 from httpx import AsyncClient
 
-from app.main import app
-
 
 @pytest.mark.asyncio
 async def test_authentication_flow(async_client: AsyncClient):
@@ -16,7 +14,6 @@ async def test_authentication_flow(async_client: AsyncClient):
     assert tokens["token_type"] == "bearer"
 
     access_token = tokens["access_token"]
-    refresh_token = tokens["refresh_token"]
 
     headers = {"Authorization": f"Bearer {access_token}"}
 

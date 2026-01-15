@@ -1,9 +1,12 @@
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, status, Query
 
 from app.auth import get_current_user
 from app.crud import payment as payment_crud
+from app.crud.payment import SortField, SortOrder
 from app.database import getDbSession
 from app.models.payment import Payment
 from app.schemas.payment import PaymentCreate, PaymentRead, PaymentUpdate
@@ -43,9 +46,27 @@ async def read_payments(
     session=Depends(getDbSession),
     skip: int = 0,
     limit: int = 100,
+    customer_id: Optional[int] = Query(None),
+    date_from: Optional[datetime] = Query(None),
+    date_to: Optional[datetime] = Query(None),
+    sort_by: Optional[SortField] = Query(
+        None, description="Field to sort by (customer_id, amount, date)"
+    ),
+    sort_order: Optional[SortOrder] = Query(
+        SortOrder.asc, description="Sort order (asc, desc)"
+    ),
     current_user: str = Depends(get_current_user),
 ) -> List[Payment]:
-    payments = await payment_crud.get_multi(session=session, skip=skip, limit=limit)
+    payments = await payment_crud.get_multi(
+        session=session,
+        skip=skip,
+        limit=limit,
+        customer_id=customer_id,
+        date_from=date_from,
+        date_to=date_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
     return payments
 
 
