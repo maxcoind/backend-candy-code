@@ -56,8 +56,9 @@ async def async_client(async_engine: AsyncEngine) -> AsyncGenerator[AsyncClient,
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
 async def cleanup_global_engine():
-    """Dispose the global database engine after all tests."""
-    from app.database import datbase_engine
+    """Dispose of global database engine after all tests."""
+    from app.database import get_engine
 
+    engine = get_engine()
     yield
-    await datbase_engine.dispose()
+    await engine.dispose()

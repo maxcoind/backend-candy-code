@@ -4,7 +4,12 @@ from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .config import settings
 from .logger import get_logger
-from .models import Payment  # noqa: F401 - Import to register model with SQLModel
+from .models import (
+    Payment,
+    WSSubscription,
+    WSSubscriptionRow,
+    TelegramUser,
+)  # noqa: F401 - Import to register models with SQLModel
 
 log = get_logger("database")
 

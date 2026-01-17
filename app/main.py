@@ -5,13 +5,15 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from .api import router as payments_router
+from .api import payments_router
 from .api.auth import router as auth_router
+from .api.telegram_users import router as telegram_users_router
+from .websocket.routes import router as ws_router
 from .config import settings
 from .database import create_db_and_tables, get_engine
 from .logger import get_logger, setup_logging
 
-setup_logging(settings.LOG_LEVEL)
+setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_FILE)
 logger = get_logger("main")
 
 
@@ -31,6 +33,10 @@ app = FastAPI(lifespan=lifespan)
 
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(payments_router, prefix="/api/v1/payments", tags=["payments"])
+app.include_router(
+    telegram_users_router, prefix="/api/v1/telegram-users", tags=["telegram-users"]
+)
+app.include_router(ws_router, prefix="/ws", tags=["websocket"])
 
 origins = [
     "http://localhost:3000",

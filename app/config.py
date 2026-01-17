@@ -12,6 +12,8 @@ class DbSettings(BaseModel):
 
 class Settings(BaseSettings):
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(default="DEBUG")
+    LOG_FORMAT: Literal["json", "text"] = Field(default="json")
+    LOG_FILE: str | None = Field(default=None)
 
     ADMIN_USER: str = "admin"
     ADMIN_PASSWORD: SecretStr = SecretStr("admin")

@@ -1,8 +1,7 @@
 from typing import List, Optional
-
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
 
 from app.auth import get_current_user
 from app.crud import payment as payment_crud
@@ -10,8 +9,22 @@ from app.crud.payment import SortField, SortOrder
 from app.database import getDbSession
 from app.models.payment import Payment
 from app.schemas.payment import PaymentCreate, PaymentRead, PaymentUpdate
+from app.websocket.events import EventProcessor
+from app.websocket.routes import get_connection_manager
 
 router = APIRouter()
+
+
+async def trigger_payment_event(payment: Payment, event_type: str, session):
+    connection_manager = get_connection_manager()
+    event_processor = EventProcessor(session, connection_manager)
+
+    if event_type == "created":
+        await event_processor.handle_payment_created(payment)
+    elif event_type == "updated":
+        await event_processor.handle_payment_updated(payment)
+    elif event_type == "deleted":
+        await event_processor.handle_payment_deleted(payment)
 
 
 @router.post("/", response_model=PaymentRead, status_code=status.HTTP_201_CREATED)
@@ -20,8 +33,10 @@ async def create_payment(
     session=Depends(getDbSession),
     payment_in: PaymentCreate,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> Payment:
     payment = await payment_crud.create(session=session, payment_create=payment_in)
+    background_tasks.add_task(trigger_payment_event, payment, "created", session)
     return payment
 
 
@@ -77,6 +92,7 @@ async def update_payment(
     payment_id: int,
     payment_in: PaymentUpdate,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> Payment:
     db_payment = await payment_crud.get(session=session, payment_id=payment_id)
     if not db_payment:
@@ -86,6 +102,7 @@ async def update_payment(
     payment = await payment_crud.update(
         session=session, db_obj=db_payment, obj_in=payment_in
     )
+    background_tasks.add_task(trigger_payment_event, payment, "updated", session)
     return payment
 
 
@@ -95,9 +112,11 @@ async def delete_payment(
     session=Depends(getDbSession),
     payment_id: int,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> None:
     payment = await payment_crud.remove(session=session, payment_id=payment_id)
     if not payment:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found"
         )
+    background_tasks.add_task(trigger_payment_event, payment, "deleted", session)
