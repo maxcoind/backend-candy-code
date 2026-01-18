@@ -1,29 +1,23 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
+
+from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import verify_token
 from app.database import getDbSession
-from app.schemas.websocket import SubscribeMessage, UnsubscribeMessage
+from app.schemas.websocket import (
+    SubscribeMessage,
+    UnsubscribeMessage,
+)
 from app.websocket.manager import ConnectionManager, SubscriptionState
 from app.websocket.subscription import SubscriptionManager
-from app.websocket.query_builder import (
-    parse_payment_filters,
-    get_filtered_payments,
-    get_filtered_payments_count,
-    get_sort_field,
-    get_sort_order,
-)
-from app.websocket.utils import serialize_payments
+from app.websocket.plugin_system import model_registry
 
 router = APIRouter()
 
 connection_manager = ConnectionManager()
 
-VALID_TOPICS = ["payment.updates"]
-
 MAX_SUBSCRIPTIONS_PER_USER = 10
-MAX_VIEWPORT_LIMIT = 100
 
 
 def get_connection_manager():
@@ -49,9 +43,6 @@ async def websocket_endpoint(
     await connection_manager.connect(client_id, websocket, username)
 
     try:
-        if username:
-            await restore_subscriptions(client_id, username, db)
-
         while True:
             data = await websocket.receive_text()
 
@@ -92,69 +83,11 @@ async def websocket_endpoint(
         await connection_manager.disconnect(client_id)
 
 
-async def restore_subscriptions(client_id: str, username: str, db: AsyncSession):
-    import json
-    from datetime import datetime, timezone
-
-    sub_manager = SubscriptionManager(db)
-    subscriptions = await sub_manager.get_user_subscriptions(username)
-
-    for sub in subscriptions:
-        params_dict = {
-            "filters": json.loads(sub.filters) if sub.filters else None,
-            "sort_by": sub.sort_by,
-            "sort_order": sub.sort_order,
-            "viewport_offset": sub.viewport_offset,
-            "viewport_limit": sub.viewport_limit,
-        }
-
-        from app.schemas.websocket import SubscriptionParams
-
-        params = SubscriptionParams(**params_dict)
-
-        subscription_state = SubscriptionState(
-            subscription_id=sub.subscription_id, topic=sub.topic, params=params
-        )
-
-        connection_manager.add_subscription(client_id, subscription_state)
-
-        rows = await sub_manager.get_subscription_rows(sub.subscription_id)
-        payments = []
-        for row in rows:
-            payments.append(json.loads(row.payment_data))
-
-        filters = parse_payment_filters(
-            json.loads(sub.filters) if sub.filters else None
-        )
-
-        total = await get_filtered_payments_count(db, filters)
-
-        subscribed_message = {
-            "type": "subscribed",
-            "topic": sub.topic,
-            "subscription_id": sub.subscription_id,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-            "data": {"payments": payments, "total": total},
-        }
-
-        await connection_manager.send_message(client_id, subscribed_message)
-
-
 async def handle_subscribe(
     client_id: str, username: Optional[str], message: SubscribeMessage, db: AsyncSession
 ):
     import json
     from datetime import datetime, timezone
-
-    if message.topic not in VALID_TOPICS:
-        error_message = {
-            "type": "error",
-            "timestamp": "2026-01-16T12:00:00Z",
-            "message": f"Invalid topic: {message.topic}",
-            "code": "INVALID_TOPIC",
-        }
-        await connection_manager.send_message(client_id, error_message)
-        return
 
     if not username:
         error_message = {
@@ -180,40 +113,23 @@ async def handle_subscribe(
         await connection_manager.send_message(client_id, error_message)
         return
 
-    if message.params.viewport_limit > MAX_VIEWPORT_LIMIT:
+    # Validate topic
+    if not model_registry.is_valid_topic(message.topic):
+        valid_topics = model_registry.get_all_topics()
         error_message = {
             "type": "error",
             "timestamp": "2026-01-16T12:00:00Z",
-            "message": f"Maximum viewport limit is {MAX_VIEWPORT_LIMIT}",
-            "code": "INVALID_VIEWPORT_LIMIT",
+            "message": f"Invalid topic. Valid topics: {', '.join(valid_topics)}",
+            "code": "INVALID_TOPIC",
         }
         await connection_manager.send_message(client_id, error_message)
         return
 
+    # Create subscription
     sub_manager = SubscriptionManager(db)
     subscription = await sub_manager.create_subscription(
-        username=username, topic=message.topic, params=message.params
+        username=username, topic=message.topic
     )
-
-    filters = parse_payment_filters(message.params.filters)
-
-    sort_by = message.params.sort_by or "date"
-    sort_order = message.params.sort_order or "desc"
-
-    payments = list(
-        await get_filtered_payments(
-            db,
-            filters=filters,
-            sort_by=sort_by,
-            sort_order=sort_order,
-            offset=message.params.viewport_offset,
-            limit=message.params.viewport_limit,
-        )
-    )
-
-    total = await get_filtered_payments_count(db, filters)
-
-    await sub_manager.set_subscription_rows(subscription.subscription_id, payments)
 
     subscription_state = SubscriptionState(
         subscription_id=subscription.subscription_id,
@@ -223,15 +139,28 @@ async def handle_subscribe(
 
     connection_manager.add_subscription(client_id, subscription_state)
 
-    subscribed_message = {
-        "type": "subscribed",
-        "topic": message.topic,
-        "subscription_id": subscription.subscription_id,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "data": {"payments": serialize_payments(payments), "total": total},
-    }
+    # Fetch initial data using plugin
+    plugin = model_registry.get(message.topic)
+    if plugin:
+        initial_data = await plugin.fetch_initial_data(db, message.params)
 
-    await connection_manager.send_message(client_id, subscribed_message)
+        subscribed_message = {
+            "type": "subscribed",
+            "topic": message.topic,
+            "subscription_id": subscription.subscription_id,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "data": initial_data,
+        }
+
+        await connection_manager.send_message(client_id, subscribed_message)
+    else:
+        error_message = {
+            "type": "error",
+            "timestamp": "2026-01-16T12:00:00Z",
+            "message": f"Plugin not found for topic: {message.topic}",
+            "code": "PLUGIN_NOT_FOUND",
+        }
+        await connection_manager.send_message(client_id, error_message)
 
 
 async def handle_unsubscribe(

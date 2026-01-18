@@ -1,20 +1,20 @@
 from datetime import datetime, timezone
-from typing import Optional, Literal, Union
+from typing import Optional, Literal, Union, List
 from pydantic import BaseModel, Field
 
 
 class SubscriptionParams(BaseModel):
-    filters: Optional[dict] = None
-    sort_by: Optional[str] = "date"
-    sort_order: Optional[Literal["asc", "desc"]] = "desc"
-    viewport_offset: int = 0
-    viewport_limit: int = 20
+    """Simplified subscription params without filters."""
+
+    event_types: List[Literal["created", "updated", "deleted"]] = Field(
+        default_factory=lambda: ["created", "updated", "deleted"]
+    )
 
 
 class SubscribeMessage(BaseModel):
     type: Literal["subscribe"]
     topic: str
-    params: SubscriptionParams
+    params: SubscriptionParams = Field(default_factory=SubscriptionParams)
 
 
 class UnsubscribeMessage(BaseModel):
@@ -38,27 +38,18 @@ class ServerMessage(BaseModel):
     message: Optional[str] = None
 
 
-class RowAddedData(BaseModel):
-    payment: dict
-    index: int
-
-
-class RowUpdatedData(BaseModel):
-    payment: dict
-    index: int
-
-
-class RowRemovedData(BaseModel):
-    payment_id: int
-    index: int
-
-
-class RowReplacedData(BaseModel):
-    removed_payment_id: int
-    added_payment: dict
-    index: int
-
-
 class SubscribedData(BaseModel):
-    payments: list[dict]
+    """Generic subscribed data response."""
+
+    items: list[dict]
     total: int
+
+
+class EventData(BaseModel):
+    """Event data sent to subscribers."""
+
+    event_type: Literal["created", "updated", "deleted"]
+    topic: str
+    subscription_id: str
+    record_data: dict
+    timestamp: datetime

@@ -3,6 +3,7 @@ name = "backend"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+    "aiogram>=3.0.0",
     "aiosqlite>=0.22.1",
     "fastapi[all]>=0.128.0",
     "httpx>=0.28.1",

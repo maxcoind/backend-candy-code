@@ -12,7 +12,7 @@ class DbSettings(BaseModel):
 
 class Settings(BaseSettings):
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(default="DEBUG")
-    LOG_FORMAT: Literal["json", "text"] = Field(default="json")
+    LOG_FORMAT: Literal["json", "text", "colored"] = Field(default="colored")
     LOG_FILE: str | None = Field(default=None)
 
     ADMIN_USER: str = "admin"
@@ -32,10 +32,20 @@ class Settings(BaseSettings):
 
     db: DbSettings = Field(default_factory=DbSettings)
 
+    # Telegram Bot Configuration
+    TELEGRAM_BOT_TOKEN: str | None = Field(
+        default=None, description="Telegram bot token"
+    )
+    TELEGRAM_POLLING: bool = Field(default=True, description="Enable polling mode")
+
     # Настройка для чтения из .env файла
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", env_nested_delimiter="__"
     )
+
+    def is_bot_enabled(self) -> bool:
+        """Check if Telegram bot should be enabled."""
+        return bool(self.TELEGRAM_BOT_TOKEN)
 
 
 # Создаем экземпляр настроек для использования в проекте

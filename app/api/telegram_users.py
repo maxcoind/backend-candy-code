@@ -1,7 +1,7 @@
-from typing import List, Optional
+from typing import List, Optional, Literal
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query
+from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
 
 from app.auth import get_current_user
 from app.crud.telegram_user import (
@@ -19,8 +19,28 @@ from app.schemas.telegram_user import (
     TelegramUserRead,
     TelegramUserUpdate,
 )
+from app.websocket.routes import get_connection_manager
+from app.websocket.integration import ModelEventHelper
+from app.websocket.plugins.telegram_user_plugin import TelegramUserPlugin
 
 router = APIRouter()
+
+
+async def trigger_user_event(
+    user: TelegramUser, event_type: Literal["created", "updated", "deleted"], session
+):
+    """Trigger telegram user event via EventProcessor."""
+    connection_manager = get_connection_manager()
+
+    plugin = TelegramUserPlugin()
+    await ModelEventHelper.trigger_event(
+        db=session,
+        connection_manager=connection_manager,
+        topic="telegram_user",
+        event_type=event_type,
+        instance=user,
+        to_dict_func=plugin.to_dict,
+    )
 
 
 @router.post("/", response_model=TelegramUserRead, status_code=status.HTTP_201_CREATED)
@@ -29,8 +49,11 @@ async def create(
     session=Depends(getDbSession),
     user_create: TelegramUserCreate,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> TelegramUser:
-    return await create_telegram_user(session, user_create)
+    user = await create_telegram_user(session, user_create)
+    background_tasks.add_task(trigger_user_event, user, "created", session)
+    return user
 
 
 @router.get("/{telegram_id}", response_model=TelegramUserRead)
@@ -93,13 +116,16 @@ async def update(
     telegram_id: int,
     user_update: TelegramUserUpdate,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> TelegramUser:
     db_user = await get_telegram_user(session, telegram_id)
     if not db_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Telegram user not found"
         )
-    return await update_telegram_user(session, db_user, user_update)
+    user = await update_telegram_user(session, db_user, user_update)
+    background_tasks.add_task(trigger_user_event, user, "updated", session)
+    return user
 
 
 @router.delete("/{telegram_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -108,6 +134,7 @@ async def delete(
     session=Depends(getDbSession),
     telegram_id: int,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> None:
     user = await get_telegram_user(session, telegram_id)
     if not user:
@@ -115,6 +142,7 @@ async def delete(
             status_code=status.HTTP_404_NOT_FOUND, detail="Telegram user not found"
         )
     await soft_delete_telegram_user(session, telegram_id)
+    background_tasks.add_task(trigger_user_event, user, "deleted", session)
 
 
 @router.patch("/{telegram_id}/last-interaction", response_model=TelegramUserRead)
@@ -123,10 +151,12 @@ async def update_interaction(
     session=Depends(getDbSession),
     telegram_id: int,
     current_user: str = Depends(get_current_user),
+    background_tasks: BackgroundTasks,
 ) -> TelegramUser:
     user = await update_last_interaction(session, telegram_id)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Telegram user not found"
         )
+    background_tasks.add_task(trigger_user_event, user, "updated", session)
     return user

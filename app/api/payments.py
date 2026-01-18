@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Literal
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
@@ -9,22 +9,28 @@ from app.crud.payment import SortField, SortOrder
 from app.database import getDbSession
 from app.models.payment import Payment
 from app.schemas.payment import PaymentCreate, PaymentRead, PaymentUpdate
-from app.websocket.events import EventProcessor
 from app.websocket.routes import get_connection_manager
+from app.websocket.integration import ModelEventHelper
+from app.websocket.plugins.payment_plugin import PaymentPlugin
 
 router = APIRouter()
 
 
-async def trigger_payment_event(payment: Payment, event_type: str, session):
+async def trigger_payment_event(
+    payment: Payment, event_type: Literal["created", "updated", "deleted"], session
+):
+    """Trigger payment event via EventProcessor."""
     connection_manager = get_connection_manager()
-    event_processor = EventProcessor(session, connection_manager)
 
-    if event_type == "created":
-        await event_processor.handle_payment_created(payment)
-    elif event_type == "updated":
-        await event_processor.handle_payment_updated(payment)
-    elif event_type == "deleted":
-        await event_processor.handle_payment_deleted(payment)
+    plugin = PaymentPlugin()
+    await ModelEventHelper.trigger_event(
+        db=session,
+        connection_manager=connection_manager,
+        topic="payment",
+        event_type=event_type,
+        instance=payment,
+        to_dict_func=plugin.to_dict,
+    )
 
 
 @router.post("/", response_model=PaymentRead, status_code=status.HTTP_201_CREATED)
