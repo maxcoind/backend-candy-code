@@ -11,12 +11,12 @@ from .api.auth import router as auth_router
 from .api.telegram_users import router as telegram_users_router
 from .api.telegram_webhook import router as telegram_webhook_router
 from .bot import (
+    get_bot,
+    get_dispatcher,
     handlers,
     setup_bot,
     setup_webhook,
     shutdown_bot,
-    get_bot,
-    get_dispatcher,
 )
 from .bot.middleware import DBSessionMiddleware
 from .config import settings
