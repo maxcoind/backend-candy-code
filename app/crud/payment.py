@@ -1,9 +1,8 @@
-from typing import List, Optional
-
 from datetime import datetime
 from enum import Enum
+from typing import List, Optional
 
-from sqlmodel import select, and_, col, asc, desc
+from sqlmodel import and_, asc, desc, select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from app.models.payment import Payment
@@ -60,7 +59,7 @@ async def get_multi(
         statement = statement.where(and_(*conditions))
 
     if sort_by:
-        sort_column = col(Payment).c[sort_by.value]
+        sort_column = getattr(Payment, sort_by.value)
         if sort_order == SortOrder.desc:
             statement = statement.order_by(desc(sort_column))
         else:

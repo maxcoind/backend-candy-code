@@ -1,16 +1,16 @@
-from typing import List, Optional, Literal
 from datetime import datetime
+from typing import List, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status, Query, BackgroundTasks
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 
 from app.auth import get_current_user
 from app.crud.telegram_user import (
     create_telegram_user,
     get_telegram_user,
     get_telegram_users,
-    update_telegram_user,
     soft_delete_telegram_user,
     update_last_interaction,
+    update_telegram_user,
 )
 from app.database import getDbSession
 from app.models.telegram_user import TelegramUser
@@ -19,9 +19,9 @@ from app.schemas.telegram_user import (
     TelegramUserRead,
     TelegramUserUpdate,
 )
-from app.websocket.routes import get_connection_manager
 from app.websocket.integration import ModelEventHelper
 from app.websocket.plugins.telegram_user_plugin import TelegramUserPlugin
+from app.websocket.routes import get_connection_manager
 
 router = APIRouter()
 
@@ -105,7 +105,7 @@ async def read_many(
         updated_from=updated_from,
         updated_to=updated_to,
         sort_by=sort_by,
-        sort_order=sort_order,
+        sort_order=sort_order or "asc",
     )
 
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import datetime, timezone
 from typing import List, Optional
 
@@ -51,14 +53,14 @@ async def get_telegram_users(
     updated_from: Optional[datetime] = None,
     updated_to: Optional[datetime] = None,
     sort_by: Optional[str] = None,
-    sort_order: Optional[str] = "asc",
+    sort_order: str = "asc",
 ) -> List[TelegramUser]:
     query = select(TelegramUser)
 
     if telegram_id is not None:
         query = query.where(TelegramUser.telegram_id == telegram_id)
 
-    if username is not None:
+    if username is not None and TelegramUser.username is not None:
         query = query.where(TelegramUser.username.ilike(f"%{username}%"))
 
     if is_active is not None:
@@ -132,6 +134,8 @@ def _get_sort_field(sort_by: Optional[str]) -> str:
         "updated_at": "updated_at",
         "last_interaction_at": "last_interaction_at",
     }
+    if sort_by is None:
+        return "created_at"
     return sort_fields.get(sort_by, "created_at")
 
 
