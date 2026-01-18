@@ -1,3 +1,5 @@
+from typing import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 from sqlmodel import SQLModel
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -59,7 +61,7 @@ def get_async_session_singleton():
 get_async_session = get_async_session_singleton()
 
 
-async def getDbSession():
+async def getDbSession() -> AsyncGenerator[AsyncSession, None]:
     """Dependency to provide a session per request."""
     async with get_async_session()() as session:
         try:

@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Настройки сервера
     HOST: str = "0.0.0.0"
     PORT: int = 8000
+    DOMAIN: str | None = Field(default=None, description="Application domain URL")
 
     # JWT Configuration
     SECRET_KEY: str = Field(
@@ -37,6 +38,12 @@ class Settings(BaseSettings):
         default=None, description="Telegram bot token"
     )
     TELEGRAM_POLLING: bool = Field(default=True, description="Enable polling mode")
+    TELEGRAM_WEBHOOK_SECRET: str | None = Field(
+        default=None, description="Auto-generated secret for webhook verification"
+    )
+    TELEGRAM_WEBHOOK_PATH: str = Field(
+        default="/telegram/webhook", description="Webhook endpoint path"
+    )
 
     # Настройка для чтения из .env файла
     model_config = SettingsConfigDict(

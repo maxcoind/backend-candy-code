@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -8,12 +9,13 @@ from sqlalchemy import text
 from .api import payments_router
 from .api.auth import router as auth_router
 from .api.telegram_users import router as telegram_users_router
+from .api.telegram_webhook import router as telegram_webhook_router
 from .websocket.routes import router as ws_router
 from .websocket.plugins import register_plugins
 from .config import settings
 from .database import create_db_and_tables, get_engine
 from .logger import get_logger, get_logging_config, setup_logging
-from .bot import setup_bot, get_bot, get_dispatcher
+from .bot import setup_bot, shutdown_bot, setup_webhook
 from .bot import handlers
 
 setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_FILE)
@@ -34,27 +36,56 @@ async def lifespan(app: FastAPI):
     logger.info(f"Registered topics: {', '.join(model_registry.get_all_topics())}")
 
     bot = None
+    dispatcher = None
+    use_webhook = False
     try:
         if settings.is_bot_enabled():
             logger.info("Initializing Telegram bot...")
-            bot, dispatcher = await setup_bot(settings.TELEGRAM_BOT_TOKEN)
+            bot, dispatcher = await setup_bot(str(settings.TELEGRAM_BOT_TOKEN))
 
             dispatcher.include_router(handlers.router)
 
             if settings.TELEGRAM_POLLING:
                 logger.info("Starting Telegram bot polling...")
-                await dispatcher.start_polling(bot, handle_signals=False)
+                asyncio.create_task(dispatcher.start_polling(bot, handle_signals=False))
                 logger.info("Telegram bot polling started")
+            else:
+                use_webhook = True
+                logger.info("Setting up Telegram webhook...")
+
+                if not settings.DOMAIN:
+                    logger.warning(
+                        "DOMAIN is not set. Using localhost for webhook. "
+                        "This will not work in production."
+                    )
+                    domain = "http://localhost:8000"
+                else:
+                    domain = settings.DOMAIN
+
+                webhook_url = f"{domain}{settings.TELEGRAM_WEBHOOK_PATH}"
+                logger.warning(
+                    f"Webhook URL: {webhook_url}. "
+                    "Ensure this URL is publicly accessible and uses HTTPS in production."
+                )
+
+                webhook_secret = await setup_webhook(
+                    bot,
+                    dispatcher,
+                    webhook_url,
+                    settings.TELEGRAM_WEBHOOK_SECRET,
+                )
+
+                settings.TELEGRAM_WEBHOOK_SECRET = webhook_secret
+                logger.info(f"Webhook registered at {webhook_url}")
         else:
             logger.info("Telegram bot is disabled (no token configured)")
 
         yield
 
     finally:
-        if bot:
-            logger.info("Stopping Telegram bot...")
-            await bot.session.close()
-            logger.info("Telegram bot stopped")
+        logger.info("Stopping Telegram bot...")
+        await shutdown_bot(use_webhook=use_webhook)
+        logger.info("Telegram bot stopped")
 
         logger.info("Shutting down...")
         await get_engine().dispose()
@@ -68,12 +99,16 @@ app.include_router(payments_router, prefix="/api/v1/payments", tags=["payments"]
 app.include_router(
     telegram_users_router, prefix="/api/v1/telegram-users", tags=["telegram-users"]
 )
+app.include_router(telegram_webhook_router)
 app.include_router(ws_router, prefix="/ws", tags=["websocket"])
 
 origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+
+if settings.DOMAIN:
+    origins.append(settings.DOMAIN)
 
 app.add_middleware(
     CORSMiddleware,
