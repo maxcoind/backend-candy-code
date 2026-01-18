@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
-from typing import Optional, List
-from fastapi import HTTPException, status
+from typing import List, Optional
 
-from sqlalchemy import select, desc, asc
+from fastapi import HTTPException, status
+from sqlalchemy import asc, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.telegram_user import TelegramUser
@@ -39,7 +39,7 @@ async def get_telegram_user(
 
 
 async def get_telegram_users(
-    db: AsyncSession,
+    session: AsyncSession,
     skip: int = 0,
     limit: int = 100,
     telegram_id: Optional[int] = None,
@@ -84,7 +84,7 @@ async def get_telegram_users(
     query = query.order_by(sort_direction(getattr(TelegramUser, sort_field)))
 
     query = query.offset(skip).limit(limit)
-    result = await db.execute(query)
+    result = await session.execute(query)
     return list(result.scalars().all())
 
 
