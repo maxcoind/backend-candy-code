@@ -6,7 +6,11 @@ from app.database import get_async_session
 
 
 class DBSessionMiddleware(BaseMiddleware):
-    """Middleware to provide database sessions to bot handlers."""
+    """Middleware to provide database sessions to bot handlers.
+
+    When a session is already provided in data (e.g., from FastAPI webhook),
+    it will be used. Otherwise, a new session is created.
+    """
 
     async def __call__(
         self,
@@ -14,8 +18,8 @@ class DBSessionMiddleware(BaseMiddleware):
         event: TelegramObject,
         data: dict,
     ) -> None:
-        async with get_async_session()() as session:
-            data["session"] = session
+        if "session" in data and isinstance(data["session"], AsyncSession):
+            session = data["session"]
             try:
                 result = await handler(event, data)
                 await session.commit()
@@ -23,3 +27,13 @@ class DBSessionMiddleware(BaseMiddleware):
             except Exception:
                 await session.rollback()
                 raise
+        else:
+            async with get_async_session()() as session:
+                data["session"] = session
+                try:
+                    result = await handler(event, data)
+                    await session.commit()
+                    return result
+                except Exception:
+                    await session.rollback()
+                    raise

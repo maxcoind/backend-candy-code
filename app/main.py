@@ -10,14 +10,13 @@ from .api import payments_router
 from .api.auth import router as auth_router
 from .api.telegram_users import router as telegram_users_router
 from .api.telegram_webhook import router as telegram_webhook_router
-from .websocket.routes import router as ws_router
-from .websocket.plugins import register_plugins
+from .bot import handlers, setup_bot, setup_webhook, shutdown_bot
+from .bot.middleware import DBSessionMiddleware
 from .config import settings
 from .database import create_db_and_tables, get_engine
 from .logger import get_logger, get_logging_config, setup_logging
-from .bot import setup_bot, shutdown_bot, setup_webhook
-from .bot import handlers
-from .bot.middleware import DBSessionMiddleware
+from .websocket.plugins import register_plugins
+from .websocket.routes import router as ws_router
 
 setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_FILE)
 logger = get_logger("main")
@@ -43,7 +42,6 @@ async def lifespan(app: FastAPI):
         if settings.is_bot_enabled():
             logger.info("Initializing Telegram bot...")
             bot, dispatcher = await setup_bot(str(settings.TELEGRAM_BOT_TOKEN))
-
             dispatcher.update.middleware(DBSessionMiddleware())
             dispatcher.include_router(handlers.router)
 
@@ -104,13 +102,13 @@ app.include_router(
 app.include_router(telegram_webhook_router)
 app.include_router(ws_router, prefix="/ws", tags=["websocket"])
 
-origins = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
+origins = []
 
 if settings.DOMAIN:
     origins.append(settings.DOMAIN)
+else:
+    origins.append("http://localhost:3000")
+    origins.append("http://127.0.0.1:3000")
 
 app.add_middleware(
     CORSMiddleware,

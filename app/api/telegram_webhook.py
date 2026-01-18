@@ -1,8 +1,10 @@
 from typing import Literal
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import get_bot, get_dispatcher, get_webhook_info, get_webhook_secret
+from app.database import getDbSession
 
 router = APIRouter()
 
@@ -13,6 +15,7 @@ async def telegram_webhook(
     x_telegram_bot_api_secret_token: str | None = Header(
         None, alias="X-Telegram-Bot-Api-Secret-Token"
     ),
+    session: AsyncSession = Depends(getDbSession),
 ):
     """Handle Telegram webhook updates.
 
@@ -42,7 +45,7 @@ async def telegram_webhook(
         )
 
     update_data = await request.json()
-    await dispatcher.feed_raw_update(bot=bot, update=update_data)
+    await dispatcher.feed_raw_update(bot=bot, update=update_data, session=session)
 
     return Response(status_code=status.HTTP_200_OK)
 
