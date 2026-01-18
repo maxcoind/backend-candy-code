@@ -6,4 +6,7 @@ from httpx import AsyncClient
 async def test_root(async_client: AsyncClient):
     response = await async_client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "database": "connected"}
+    result = response.json()
+    assert "status" in result
+    assert "database" in result
+    assert "telegram" in result

@@ -10,11 +10,19 @@ from .api import payments_router
 from .api.auth import router as auth_router
 from .api.telegram_users import router as telegram_users_router
 from .api.telegram_webhook import router as telegram_webhook_router
-from .bot import handlers, setup_bot, setup_webhook, shutdown_bot
+from .bot import (
+    handlers,
+    setup_bot,
+    setup_webhook,
+    shutdown_bot,
+    get_bot,
+    get_dispatcher,
+)
 from .bot.middleware import DBSessionMiddleware
 from .config import settings
 from .database import create_db_and_tables, get_engine
 from .logger import get_logger, get_logging_config, setup_logging
+from .services import initialize_services, shutdown_services
 from .websocket.plugins import register_plugins
 from .websocket.routes import router as ws_router
 
@@ -34,6 +42,10 @@ async def lifespan(app: FastAPI):
     from .websocket.plugins import model_registry
 
     logger.info(f"Registered topics: {', '.join(model_registry.get_all_topics())}")
+
+    logger.info("Initializing external service clients...")
+    await initialize_services()
+    logger.info("External service clients initialized")
 
     bot = None
     dispatcher = None
@@ -83,6 +95,10 @@ async def lifespan(app: FastAPI):
         yield
 
     finally:
+        logger.info("Shutting down external service clients...")
+        await shutdown_services()
+        logger.info("External service clients shut down")
+
         logger.info("Stopping Telegram bot...")
         await shutdown_bot(use_webhook=use_webhook)
         logger.info("Telegram bot stopped")
@@ -121,14 +137,33 @@ app.add_middleware(
 
 @app.get("/health")
 async def health_check():
-    """Health check endpoint to verify application and database status."""
+    """Health check endpoint to verify application, database, and Telegram status."""
+    health_status = {"status": "ok"}
+
     try:
         async with get_engine().connect() as conn:
             await conn.execute(text("SELECT 1"))
-        return {"status": "ok", "database": "connected"}
+        health_status["database"] = "connected"
     except Exception as e:
         logger.error(f"Database health check failed: {e}")
-        return {"status": "error", "database": "disconnected"}
+        health_status["database"] = "disconnected"
+        health_status["status"] = "error"
+
+    bot = get_bot()
+    dispatcher = get_dispatcher()
+
+    if not bot or not dispatcher:
+        health_status["telegram"] = "disabled"
+    else:
+        try:
+            await bot.get_me()
+            health_status["telegram"] = "connected"
+        except Exception as e:
+            logger.error(f"Telegram health check failed: {e}")
+            health_status["telegram"] = "disconnected"
+            health_status["status"] = "error"
+
+    return health_status
 
 
 if __name__ == "__main__":
