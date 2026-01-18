@@ -15,7 +15,9 @@ async def create_telegram_user(
     db: AsyncSession, user_create: TelegramUserCreate
 ) -> TelegramUser:
     result = await db.execute(
-        select(TelegramUser).where(TelegramUser.telegram_id == user_create.telegram_id)
+        select(TelegramUser).where(
+            getattr(TelegramUser, "telegram_id") == user_create.telegram_id
+        )
     )
     existing_user = result.scalar_one_or_none()
     if existing_user:
@@ -35,7 +37,7 @@ async def get_telegram_user(
     db: AsyncSession, telegram_id: int
 ) -> Optional[TelegramUser]:
     result = await db.execute(
-        select(TelegramUser).where(TelegramUser.telegram_id == telegram_id)
+        select(TelegramUser).where(getattr(TelegramUser, "telegram_id") == telegram_id)
     )
     return result.scalar_one_or_none()
 
@@ -58,28 +60,28 @@ async def get_telegram_users(
     query = select(TelegramUser)
 
     if telegram_id is not None:
-        query = query.where(TelegramUser.telegram_id == telegram_id)
+        query = query.where(getattr(TelegramUser, "telegram_id") == telegram_id)
 
     if username is not None and TelegramUser.username is not None:
-        query = query.where(TelegramUser.username.ilike(f"%{username}%"))
+        query = query.where(getattr(TelegramUser, "username").ilike(f"%{username}%"))
 
     if is_active is not None:
-        query = query.where(TelegramUser.is_active == is_active)
+        query = query.where(getattr(TelegramUser, "is_active") == is_active)
 
     if is_bot is not None:
-        query = query.where(TelegramUser.is_bot == is_bot)
+        query = query.where(getattr(TelegramUser, "is_bot") == is_bot)
 
     if created_from is not None:
-        query = query.where(TelegramUser.created_at >= created_from)
+        query = query.where(getattr(TelegramUser, "created_at") >= created_from)
 
     if created_to is not None:
-        query = query.where(TelegramUser.created_at <= created_to)
+        query = query.where(getattr(TelegramUser, "created_at") <= created_to)
 
     if updated_from is not None:
-        query = query.where(TelegramUser.updated_at >= updated_from)
+        query = query.where(getattr(TelegramUser, "updated_at") >= updated_from)
 
     if updated_to is not None:
-        query = query.where(TelegramUser.updated_at <= updated_to)
+        query = query.where(getattr(TelegramUser, "updated_at") <= updated_to)
 
     sort_field = _get_sort_field(sort_by)
     sort_direction = _get_sort_direction(sort_order)
