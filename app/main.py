@@ -17,6 +17,7 @@ from .database import create_db_and_tables, get_engine
 from .logger import get_logger, get_logging_config, setup_logging
 from .bot import setup_bot, shutdown_bot, setup_webhook
 from .bot import handlers
+from .bot.middleware import DBSessionMiddleware
 
 setup_logging(settings.LOG_LEVEL, settings.LOG_FORMAT, settings.LOG_FILE)
 logger = get_logger("main")
@@ -43,6 +44,7 @@ async def lifespan(app: FastAPI):
             logger.info("Initializing Telegram bot...")
             bot, dispatcher = await setup_bot(str(settings.TELEGRAM_BOT_TOKEN))
 
+            dispatcher.update.middleware(DBSessionMiddleware())
             dispatcher.include_router(handlers.router)
 
             if settings.TELEGRAM_POLLING:

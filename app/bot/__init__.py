@@ -7,6 +7,7 @@ from .dispatcher import (
     setup_webhook,
     shutdown_bot,
 )
+from .middleware import DBSessionMiddleware
 
 __all__ = [
     "setup_bot",
@@ -16,4 +17,5 @@ __all__ = [
     "setup_webhook",
     "get_webhook_info",
     "get_webhook_secret",
+    "DBSessionMiddleware",
 ]

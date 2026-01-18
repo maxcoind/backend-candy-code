@@ -42,8 +42,7 @@ async def telegram_webhook(
         )
 
     update_data = await request.json()
-    update = await dispatcher.fsm_storage.resolve_update(update_data)
-    await dispatcher.feed_update(bot, update)
+    await dispatcher.feed_raw_update(bot=bot, update=update_data)
 
     return Response(status_code=status.HTTP_200_OK)
 
