@@ -9,8 +9,12 @@ from passlib.context import CryptContext
 from app.config import settings
 from app.schemas.auth import TokenData
 
+from .logger import get_logger
+
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 security = HTTPBearer()
+
+logger = get_logger("auth")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -44,6 +48,9 @@ def verify_token(token: str, token_type: str = "access") -> TokenData:
             token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM]
         )
         if payload.get("type") != token_type:
+            logger.info(
+                f"Invalid token type: expected {token_type}, got {payload.get('type')}"
+            )
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail=f"Invalid {token_type} token",
@@ -51,6 +58,7 @@ def verify_token(token: str, token_type: str = "access") -> TokenData:
             )
         username = payload.get("sub")
         if username is None:
+            logger.info("Missing username")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Could not validate credentials",

@@ -5,13 +5,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import verify_token
 from app.database import getDbSession
+from app.logger import get_logger
 from app.schemas.websocket import (
     SubscribeMessage,
     UnsubscribeMessage,
 )
 from app.websocket.manager import ConnectionManager, SubscriptionState
-from app.websocket.subscription import SubscriptionManager
 from app.websocket.plugin_system import model_registry
+from app.websocket.subscription import SubscriptionManager
+
+logger = get_logger("ws.router")
 
 router = APIRouter()
 
@@ -24,13 +27,14 @@ def get_connection_manager():
     return connection_manager
 
 
-@router.websocket("/ws")
+@router.websocket("")
 async def websocket_endpoint(
     websocket: WebSocket,
     token: str = Query(default=None),
     db: AsyncSession = Depends(getDbSession),
 ):
     username: Optional[str] = None
+    logger.info("client connected")
     if token:
         try:
             token_data = verify_token(token, "access")
